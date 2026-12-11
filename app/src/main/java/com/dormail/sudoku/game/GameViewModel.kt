@@ -1,6 +1,7 @@
 package com.dormail.sudoku.game
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dormail.sudoku.engine.Difficulty
 import com.dormail.sudoku.engine.SudokuGenerator
@@ -15,7 +16,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class GameViewModel : ViewModel() {
+class GameViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val settingsStore = SettingsStore(application)
+    val settings: StateFlow<Settings> = settingsStore.settings
 
     private val generator = SudokuGenerator()
     private val _state = MutableStateFlow(GameState())
@@ -44,6 +48,12 @@ class GameViewModel : ViewModel() {
         }
     }
 
+    fun updateSettings(settings: Settings) {
+        settingsStore.update(settings)
+        // Hiding the pencil button would otherwise leave you stuck writing with the second pencil.
+        if (!settings.secondPencil) _state.update { it.copy(noteColor = NoteColor.FIRST) }
+    }
+
     fun select(i: Int) = _state.update { it.copy(selected = i) }
 
     fun toggleNotesMode() = _state.update { it.copy(notesMode = !it.notesMode) }
@@ -56,41 +66,15 @@ class GameViewModel : ViewModel() {
 
     fun input(digit: Int) {
         val s = _state.value
-        val i = s.selected ?: return
-        val cell = s.cells[i]
-        if (s.isGenerating || s.isSolved || cell.given) return
-        if (cell.value != 0 && cell.value == s.solution[i]) return // already correct, lock it
-
-        val cells = s.cells.toMutableList()
-        var mistakes = s.mistakes
-        if (s.notesMode) {
-            if (cell.value != 0) return
-            cells[i] = cell.toggleNote(digit, s.noteColor)
-        } else {
-            if (cell.value == digit) return
-            cells[i] = cell.copy(value = digit, notes = emptyMap())
-            if (digit != s.solution[i]) {
-                mistakes++
-            } else {
-                // Clear this digit from the notes of all peers.
-                GameState.peers(i).forEach { p ->
-                    if (digit in cells[p].notes) cells[p] = cells[p].copy(notes = cells[p].notes - digit)
-                }
-            }
-        }
-        commit(s, cells, mistakes)
+        val next = s.input(digit, settings.value) ?: return
+        commit(s, next.cells, next.mistakes)
         if (_state.value.isSolved) timerJob?.cancel()
     }
 
     fun erase() {
         val s = _state.value
-        val i = s.selected ?: return
-        val cell = s.cells[i]
-        if (s.isGenerating || cell.given || (cell.value == 0 && cell.notes.isEmpty())) return
-        if (cell.value != 0 && cell.value == s.solution[i]) return
-        val cells = s.cells.toMutableList()
-        cells[i] = Cell()
-        commit(s, cells, s.mistakes)
+        val next = s.erase(settings.value) ?: return
+        commit(s, next.cells, s.mistakes)
     }
 
     fun undo() {

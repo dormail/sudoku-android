@@ -8,6 +8,9 @@ Sudoku on android that has all the nice features and doesnt have adds.
 - Undo, erase, mistake counter, timer (pauses when the app is in the background)
 - Number pad shows how many of each digit are left
 - Material You colors on Android 12+, light and dark mode
+- Settings to switch off every helper: highlighting, mistake checking (with it off, nothing
+  reveals whether a number is right until the board is full), automatic note removal,
+  numbers-left counts, the second pencil and the timer
 
 ## Build
 Needs JDK 17–27 (tested with 25) and the Android SDK (Android Studio installs both).
@@ -28,5 +31,5 @@ rather than the emulator to save RAM.
 
 ## Code layout
 - `engine/` – solver (bitmask backtracking) and generator, no Android deps
-- `game/` – game state and ViewModel (input, notes, undo, timer)
+- `game/` – game state, input rules, settings and ViewModel (notes, undo, timer)
 - `ui/` – Compose screens

@@ -35,13 +35,60 @@ data class GameState(
     val isSolved: Boolean
         get() = !isGenerating && cells.indices.all { cells[it].value == solution[it] }
 
+    /** Every cell has a number, right or wrong. */
+    val isFull: Boolean
+        get() = !isGenerating && cells.all { it.value != 0 }
+
     fun isWrong(i: Int) = cells[i].value != 0 && cells[i].value != solution[i]
 
-    /** How many of each digit are placed correctly; index 1..9. */
-    fun placedCounts(): IntArray {
+    private fun isCorrect(i: Int) = cells[i].value != 0 && cells[i].value == solution[i]
+
+    /**
+     * How many of each digit are on the board; index 1..9. Counts only correct ones when
+     * [onlyCorrect], otherwise wrong ones too, so the count doesn't reveal mistakes.
+     */
+    fun placedCounts(onlyCorrect: Boolean = true): IntArray {
         val counts = IntArray(10)
-        cells.forEachIndexed { i, c -> if (c.value != 0 && c.value == solution[i]) counts[c.value]++ }
+        cells.forEachIndexed { i, c -> if (c.value != 0 && (!onlyCorrect || isCorrect(i))) counts[c.value]++ }
         return counts
+    }
+
+    /** The state after tapping [digit] for the selected cell, or null if the tap does nothing. */
+    fun input(digit: Int, settings: Settings): GameState? {
+        val i = selected ?: return null
+        val cell = cells[i]
+        if (isGenerating || isSolved || cell.given) return null
+        // A correct number is locked only when mistakes are shown; otherwise the lock would give it away.
+        if (settings.checkMistakes && isCorrect(i)) return null
+
+        val next = cells.toMutableList()
+        var mistakeCount = mistakes
+        if (notesMode) {
+            if (cell.value != 0) return null
+            next[i] = cell.toggleNote(digit, noteColor)
+        } else {
+            if (cell.value == digit) return null
+            next[i] = cell.copy(value = digit, notes = emptyMap())
+            val correct = digit == solution[i]
+            if (!correct) mistakeCount++
+            // With mistakes shown, a wrong number keeps the notes around it. Without, notes are
+            // cleared for any number, so that doesn't reveal whether it was right.
+            if (settings.autoRemoveNotes && (correct || !settings.checkMistakes)) {
+                peers(i).forEach { p ->
+                    if (digit in next[p].notes) next[p] = next[p].copy(notes = next[p].notes - digit)
+                }
+            }
+        }
+        return copy(cells = next, mistakes = mistakeCount)
+    }
+
+    /** The state after erasing the selected cell, or null if there's nothing to erase. */
+    fun erase(settings: Settings): GameState? {
+        val i = selected ?: return null
+        val cell = cells[i]
+        if (isGenerating || isSolved || cell.given || (cell.value == 0 && cell.notes.isEmpty())) return null
+        if (settings.checkMistakes && isCorrect(i)) return null
+        return copy(cells = cells.toMutableList().also { it[i] = Cell() })
     }
 
     companion object {

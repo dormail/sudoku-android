@@ -35,10 +35,12 @@ import com.dormail.sudoku.engine.SudokuSolver
 import com.dormail.sudoku.game.Cell
 import com.dormail.sudoku.game.GameState
 import com.dormail.sudoku.game.NoteColor
+import com.dormail.sudoku.game.Settings
 
 @Composable
 fun SudokuBoard(
     state: GameState,
+    settings: Settings,
     onCellClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -57,13 +59,13 @@ fun SudokuBoard(
         val noteSize = with(density) { (cellSize * 0.27f).toSp() }
 
         val sel = state.selected
-        val selValue = sel?.let { state.cells[it].value } ?: 0
+        val selValue = sel?.takeIf { settings.highlightSameNumbers }?.let { state.cells[it].value } ?: 0
 
         Column {
             for (r in 0 until 9) Row {
                 for (c in 0 until 9) {
                     val i = r * 9 + c
-                    val related = sel != null && i != sel && (
+                    val related = settings.highlightRegion && sel != null && i != sel && (
                         SudokuSolver.row(i) == SudokuSolver.row(sel) ||
                             SudokuSolver.col(i) == SudokuSolver.col(sel) ||
                             SudokuSolver.box(i) == SudokuSolver.box(sel))
@@ -73,7 +75,7 @@ fun SudokuBoard(
                         isSelected = i == sel,
                         isRelated = related,
                         isSameValue = selValue != 0 && state.cells[i].value == selValue && i != sel,
-                        isWrong = state.isWrong(i),
+                        isWrong = settings.checkMistakes && state.isWrong(i),
                         highlightNote = selValue,
                         valueSize = valueSize,
                         noteSize = noteSize,
