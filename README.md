@@ -10,13 +10,17 @@ Sudoku on android that has all the nice features and doesnt have adds.
 - Material You colors on Android 12+, light and dark mode
 
 ## Build
-Needs JDK 17+ and the Android SDK (Android Studio installs both).
+Needs JDK 17–27 (tested with 25) and the Android SDK (Android Studio installs both).
+Gradle 9.9 with AGP 9.5, which compiles Kotlin itself (no `kotlin-android` plugin).
 
 ```
-./gradlew assembleDebug        # APK in app/build/outputs/apk/debug/
-./gradlew installDebug         # install on a connected phone
-./gradlew testDebugUnitTest    # generator/solver tests
+./gradlew --max-workers=1 assembleDebug        # APK in app/build/outputs/apk/debug/
+./gradlew --max-workers=1 installDebug         # install on a connected phone
+./gradlew --max-workers=1 testDebugUnitTest    # unit tests
 ```
+
+GitHub Actions runs the tests and builds debug and release on every push to `main`; each
+run's debug APK is attached as an artifact.
 
 `gradle.properties` caps Gradle at 2 GB and compiles Kotlin in-process, so it
 runs fine on an 8 GB laptop. Test on a real phone (USB or wireless debugging)
