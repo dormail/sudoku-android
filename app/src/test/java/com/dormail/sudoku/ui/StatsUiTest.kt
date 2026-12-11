@@ -63,7 +63,7 @@ class StatsUiTest {
         compose.setContent { SudokuTheme { StatsScreen(records = sampleRecords(), onBack = {}) } }
         compose.onNodeWithText("Win rate by difficulty").assertExists()
         screenshot("13-stats-top")
-        compose.onNodeWithText("Time of day").performScrollTo()
+        compose.onNodeWithText("Solved").performScrollTo()
         screenshot("14-stats-bottom")
     }
 

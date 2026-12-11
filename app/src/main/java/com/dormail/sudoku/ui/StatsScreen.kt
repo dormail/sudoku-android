@@ -161,11 +161,11 @@ private fun AverageTimeCard(s: StatsSummary) {
 
 @Composable
 private fun TableCard(s: StatsSummary) {
-    ChartCard("By difficulty") {
+    ChartCard("By difficulty", "Times are for won games; errors are mistakes per won game.") {
         val header = MaterialTheme.typography.labelMedium
         val body = MaterialTheme.typography.bodyMedium
-        Column(Modifier.horizontalScroll(rememberScrollState())) {
-            TableRow(listOf("", "Played", "Won", "Avg", "Best", "Mistakes"), header, MaterialTheme.colorScheme.onSurfaceVariant)
+        Column {
+            TableRow(listOf("", "Played", "Won", "Avg", "Best", "Errors"), header, MaterialTheme.colorScheme.onSurfaceVariant)
             for (d in s.perDifficulty) {
                 TableRow(
                     listOf(
@@ -186,14 +186,15 @@ private fun TableCard(s: StatsSummary) {
 
 @Composable
 private fun TableRow(cells: List<String>, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color) {
-    Row(Modifier.padding(vertical = 4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         cells.forEachIndexed { i, text ->
             Text(
                 text,
                 style = style,
                 color = color,
+                maxLines = 1,
                 textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
-                modifier = Modifier.widthIn(min = if (i == 0) 72.dp else 58.dp),
+                modifier = Modifier.weight(if (i == 0) 1.5f else 1f),
             )
         }
     }
