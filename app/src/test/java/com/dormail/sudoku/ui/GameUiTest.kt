@@ -133,6 +133,25 @@ class GameUiTest {
         screenshot("2-game-dark")
     }
 
+    @Test
+    fun screenReaderCanFindAndUseCells() {
+        launch()
+        val i = emptyCells().first()
+        val where = "Row ${i / 9 + 1}, column ${i % 9 + 1}"
+        compose.onNodeWithContentDescription("$where, empty").performClick()
+        assertEquals(i, state.selected)
+
+        compose.onNodeWithContentDescription("Notes").performClick()
+        compose.onNodeWithContentDescription("Note 4", substring = true).performClick()
+        compose.onNodeWithContentDescription("Pencil 1").performClick()
+        compose.onNodeWithContentDescription("Note 6", substring = true).performClick()
+        compose.onNodeWithContentDescription("$where, notes 4, second pencil 6").assertExists()
+
+        val g = state.cells.indices.first { state.cells[it].given }
+        compose.onNodeWithContentDescription("Row ${g / 9 + 1}, column ${g % 9 + 1}, ${state.cells[g].value}, given")
+            .assertExists()
+    }
+
     // Window sizes leave room for the status and navigation bars, which Robolectric doesn't draw.
 
     @Test

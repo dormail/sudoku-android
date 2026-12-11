@@ -27,6 +27,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -69,13 +75,15 @@ fun SudokuBoard(
                         SudokuSolver.row(i) == SudokuSolver.row(sel) ||
                             SudokuSolver.col(i) == SudokuSolver.col(sel) ||
                             SudokuSolver.box(i) == SudokuSolver.box(sel))
+                    val isWrong = settings.checkMistakes && state.isWrong(i)
                     BoardCell(
                         cell = state.cells[i],
+                        description = cellDescription(r, c, state.cells[i], isWrong),
                         size = cellSize,
                         isSelected = i == sel,
                         isRelated = related,
                         isSameValue = selValue != 0 && state.cells[i].value == selValue && i != sel,
-                        isWrong = settings.checkMistakes && state.isWrong(i),
+                        isWrong = isWrong,
                         highlightNote = selValue,
                         valueSize = valueSize,
                         noteSize = noteSize,
@@ -115,9 +123,33 @@ internal fun pencilInk(color: NoteColor): Color {
     }
 }
 
+/**
+ * What a screen reader (TalkBack) says for a cell, e.g. "Row 3, column 5, 7, given" or
+ * "Row 1, column 1, notes 1, 3, second pencil 2, 9".
+ */
+internal fun cellDescription(row: Int, col: Int, cell: Cell, isWrong: Boolean): String {
+    val content = when {
+        cell.value != 0 -> buildString {
+            append(cell.value)
+            if (cell.given) append(", given")
+            if (isWrong) append(", wrong")
+        }
+        cell.notes.isEmpty() -> "empty"
+        else -> listOfNotNull(
+            notesOf(cell, NoteColor.FIRST)?.let { "notes $it" },
+            notesOf(cell, NoteColor.SECOND)?.let { "second pencil $it" },
+        ).joinToString(", ")
+    }
+    return "Row ${row + 1}, column ${col + 1}, $content"
+}
+
+private fun notesOf(cell: Cell, color: NoteColor): String? =
+    cell.notes.filterValues { it == color }.keys.sorted().takeIf { it.isNotEmpty() }?.joinToString(", ")
+
 @Composable
 private fun BoardCell(
     cell: Cell,
+    description: String,
     size: Dp,
     isSelected: Boolean,
     isRelated: Boolean,
@@ -144,7 +176,14 @@ private fun BoardCell(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
-            ),
+            )
+            // One spoken label per cell instead of its loose digits.
+            .clearAndSetSemantics {
+                contentDescription = description
+                selected = isSelected
+                role = Role.Button
+                onClick { onClick(); true }
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (cell.value != 0) {

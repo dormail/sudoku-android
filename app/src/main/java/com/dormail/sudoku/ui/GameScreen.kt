@@ -39,6 +39,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -360,14 +363,22 @@ private fun NumberPad(remaining: List<Int>?, notesInk: Color?, grid: Boolean, on
 private fun NumberKey(d: Int, remaining: List<Int>?, notesInk: Color?, onDigit: (Int) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val done = remaining != null && remaining[d] <= 0
+    val description = buildString {
+        append(if (notesInk != null) "Note $d" else "$d")
+        when {
+            done -> append(", all placed")
+            remaining != null -> append(", ${remaining[d]} left")
+        }
+    }
     Surface(
         onClick = { onDigit(d) },
         enabled = !done,
         shape = RoundedCornerShape(12.dp),
         color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh,
-        modifier = modifier.testTag("key_$d"),
+        modifier = modifier.testTag("key_$d").semantics { contentDescription = description },
     ) {
         Column(
+            Modifier.clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
