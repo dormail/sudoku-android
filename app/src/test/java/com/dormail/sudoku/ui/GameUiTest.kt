@@ -5,14 +5,22 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.dormail.sudoku.game.GameViewModel
 import com.dormail.sudoku.game.NoteColor
 import com.dormail.sudoku.ui.theme.SudokuTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,9 +83,38 @@ class GameUiTest {
         vm.input(wrongDigit(wrongCell))
         compose.waitForIdle()
 
-        // Select a given 2, so the orange 2 note shows as highlighted.
-        vm.select(state.cells.indices.first { state.cells[it].given && state.cells[it].value == 2 })
+        // Select a given 2 if there is one, so the orange 2 note shows as highlighted.
+        val givens = state.cells.indices.filter { state.cells[it].given }
+        vm.select(givens.firstOrNull { state.cells[it].value == 2 } ?: givens.first())
     }
+
+    /**
+     * Plays a few moves at the current window size and checks that the board, the action
+     * buttons and all number keys are fully on screen, don't overlap the board and are big
+     * enough to tap.
+     */
+    private fun checkFits(name: String) {
+        launch()
+        playSomeMoves()
+        screenshot(name)
+
+        val window = compose.onRoot().getBoundsInRoot()
+        val board = compose.onNodeWithTag("board").getBoundsInRoot()
+        val buttons = listOf("Undo", "Erase", "Notes", "Pencil 2")
+            .map { compose.onNodeWithContentDescription(it).getBoundsInRoot() }
+        val keys = (1..9).map { compose.onNodeWithTag("key_$it").getBoundsInRoot() }
+
+        for (r in listOf(board) + buttons + keys) assertTrue("$r is outside the window $window", r.isInside(window))
+        for (r in buttons + keys) assertFalse("$r overlaps the board $board", r.overlaps(board))
+        for (k in keys) assertTrue("number key $k is too small", k.width >= 28.dp && k.height >= 40.dp)
+        assertTrue("board $board is too small", board.width >= 280.dp)
+    }
+
+    private fun DpRect.isInside(o: DpRect) =
+        left >= o.left - 0.5.dp && top >= o.top - 0.5.dp && right <= o.right + 0.5.dp && bottom <= o.bottom + 0.5.dp
+
+    private fun DpRect.overlaps(o: DpRect) =
+        left < o.right - 0.5.dp && o.left < right - 0.5.dp && top < o.bottom - 0.5.dp && o.top < bottom - 0.5.dp
 
     @Test
     fun notesInTwoPencilColors() {
@@ -95,6 +132,28 @@ class GameUiTest {
         playSomeMoves()
         screenshot("2-game-dark")
     }
+
+    // Window sizes leave room for the status and navigation bars, which Robolectric doesn't draw.
+
+    @Test
+    @Config(qualifiers = "w841dp-h640dp-land-xhdpi")
+    fun foldableOpenLandscape() = checkFits("7-fold-open-landscape")
+
+    @Test
+    @Config(qualifiers = "w701dp-h780dp-port-xhdpi")
+    fun foldableOpenPortrait() = checkFits("8-fold-open-portrait")
+
+    @Test
+    @Config(qualifiers = "w860dp-h360dp-land-xhdpi")
+    fun phoneLandscape() = checkFits("9-phone-landscape")
+
+    @Test
+    @Config(qualifiers = "w360dp-h600dp-port-xhdpi")
+    fun smallPhone() = checkFits("10-small-phone")
+
+    @Test
+    @Config(qualifiers = "w1280dp-h760dp-land-mdpi")
+    fun tabletLandscape() = checkFits("11-tablet-landscape")
 
     @Test
     fun settingsSwitchOffCheckingAndSecondPencil() {

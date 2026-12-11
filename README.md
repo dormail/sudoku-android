@@ -8,6 +8,8 @@ Sudoku on android that has all the nice features and doesnt have adds.
 - Undo, erase, mistake counter, timer (pauses when the app is in the background)
 - Number pad shows how many of each digit are left
 - Material You colors on Android 12+, light and dark mode
+- Adapts to the window: board beside the controls on phones in landscape, unfolded
+  foldables and tablets, with a 3x3 number pad when the side column is narrow
 - Settings to switch off every helper: highlighting, mistake checking (with it off, nothing
   reveals whether a number is right until the board is full), automatic note removal,
   numbers-left counts, the second pencil and the timer
@@ -24,6 +26,9 @@ Gradle 9.9 with AGP 9.5, which compiles Kotlin itself (no `kotlin-android` plugi
 
 GitHub Actions runs the tests and builds debug and release on every push to `main`; each
 run's debug APK is attached as an artifact.
+
+`GameUiTest` runs the real screens on the JVM with Robolectric (no emulator), at several
+phone, foldable and tablet sizes, and saves screenshots to `app/build/screenshots/`.
 
 `gradle.properties` caps Gradle at 2 GB and compiles Kotlin in-process, so it
 runs fine on an 8 GB laptop. Test on a real phone (USB or wireless debugging)

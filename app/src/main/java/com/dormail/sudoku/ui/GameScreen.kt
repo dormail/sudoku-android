@@ -2,16 +2,18 @@ package com.dormail.sudoku.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -36,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -112,52 +116,87 @@ fun GameContent(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = 520.dp).weight(1f)) {
-                StatusRow(
-                    difficulty = state.difficulty.label,
-                    mistakes = state.mistakes.takeIf { settings.checkMistakes },
-                    // Without mistake checking, a full but unsolved board is the only hint you get.
-                    showFullButWrong = !settings.checkMistakes && state.isFull && !state.isSolved,
-                    seconds = state.elapsedSeconds.takeIf { settings.showTimer },
-                )
+        val status: @Composable () -> Unit = {
+            StatusRow(
+                difficulty = state.difficulty.label,
+                mistakes = state.mistakes.takeIf { settings.checkMistakes },
+                // Without mistake checking, a full but unsolved board is the only hint you get.
+                showFullButWrong = !settings.checkMistakes && state.isFull && !state.isSolved,
+                seconds = state.elapsedSeconds.takeIf { settings.showTimer },
+            )
+        }
+        val board: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier, contentAlignment = Alignment.TopCenter) {
                 Box(contentAlignment = Alignment.Center) {
                     SudokuBoard(
                         state = state,
                         settings = settings,
                         onCellClick = onCellClick,
-                        modifier = Modifier.fillMaxWidth().alpha(if (state.isGenerating) 0.3f else 1f),
+                        modifier = Modifier.testTag("board").alpha(if (state.isGenerating) 0.3f else 1f),
                     )
                     if (state.isGenerating) CircularProgressIndicator()
                 }
-                Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
-                ActionRow(
-                    notesMode = state.notesMode,
-                    noteColor = state.noteColor.takeIf { settings.secondPencil },
-                    canUndo = state.canUndo,
-                    onUndo = onUndo,
-                    onErase = onErase,
-                    onNotes = onNotes,
-                    onNoteColor = onNoteColor,
-                )
-                Spacer(Modifier.height(16.dp))
-                NumberPad(
-                    // Without mistake checking, wrong numbers count too, so the pad doesn't give them away.
-                    remaining = if (settings.showRemaining) {
-                        state.placedCounts(onlyCorrect = settings.checkMistakes).map { 9 - it }
-                    } else {
-                        null
-                    },
-                    notesInk = if (state.notesMode) pencilInk(state.noteColor) else null,
-                    onDigit = onDigit,
-                )
-                Spacer(Modifier.height(24.dp))
+            }
+        }
+        val actions: @Composable () -> Unit = {
+            ActionRow(
+                notesMode = state.notesMode,
+                noteColor = state.noteColor.takeIf { settings.secondPencil },
+                canUndo = state.canUndo,
+                onUndo = onUndo,
+                onErase = onErase,
+                onNotes = onNotes,
+                onNoteColor = onNoteColor,
+            )
+        }
+        val pad: @Composable (Boolean) -> Unit = { grid ->
+            NumberPad(
+                // Without mistake checking, wrong numbers count too, so the pad doesn't give them away.
+                remaining = if (settings.showRemaining) {
+                    state.placedCounts(onlyCorrect = settings.checkMistakes).map { 9 - it }
+                } else {
+                    null
+                },
+                notesInk = if (state.notesMode) pencilInk(state.noteColor) else null,
+                grid = grid,
+                onDigit = onDigit,
+            )
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val layout = gameLayout(maxWidth, maxHeight)
+            if (layout.sideBySide) {
+                Row(
+                    Modifier.fillMaxSize().padding(vertical = SideVerticalPadding),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    board(Modifier.size(layout.boardSize))
+                    Spacer(Modifier.width(SideGap))
+                    Column(Modifier.width(layout.controlsWidth).fillMaxHeight()) {
+                        status()
+                        Spacer(Modifier.weight(1f))
+                        actions()
+                        Spacer(Modifier.height(16.dp))
+                        pad(layout.gridPad)
+                    }
+                }
+            } else {
+                Column(Modifier.widthIn(max = MaxColumnWidth).fillMaxHeight()) {
+                    status()
+                    // The board gets whatever height the controls leave, up to the full width.
+                    board(Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp))
+                    actions()
+                    Spacer(Modifier.height(16.dp))
+                    pad(false)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
@@ -184,6 +223,41 @@ fun GameContent(
             confirmButton = { TextButton(onClick = { showNewGame = true }) { Text("New game") } },
         )
     }
+}
+
+private val MaxColumnWidth = 520.dp
+private val SideGap = 24.dp
+private val SideVerticalPadding = 8.dp
+private val MinControlsWidth = 280.dp // fits the four action buttons
+private val MaxControlsWidth = 480.dp
+
+private data class GameLayout(
+    val sideBySide: Boolean,
+    val boardSize: Dp,
+    val controlsWidth: Dp,
+    val gridPad: Boolean,
+)
+
+/**
+ * Board above the controls, or beside them: whichever gives the bigger board in a
+ * [width] x [height] window. Side by side wins on phones in landscape, unfolded foldables held
+ * sideways and tablets.
+ */
+private fun gameLayout(width: Dp, height: Dp): GameLayout {
+    // Height of everything but the board when stacked: status row, gaps, action buttons with
+    // labels and a row of number keys (aspect ratio 0.66).
+    val columnWidth = minOf(width, MaxColumnWidth)
+    val keyRowHeight = (columnWidth - 32.dp) / 9 / 0.66f
+    val stackedBoard = minOf(columnWidth, height - 170.dp - keyRowHeight)
+
+    val sideHeight = height - SideVerticalPadding * 2
+    val sideBoard = minOf(sideHeight, width - SideGap - MinControlsWidth)
+    if (sideBoard <= stackedBoard) return GameLayout(false, stackedBoard, columnWidth, gridPad = false)
+
+    val controlsWidth = minOf(width - SideGap - sideBoard, MaxControlsWidth)
+    // A narrow column gets a 3x3 pad, unless the window is too short for it.
+    val gridPad = controlsWidth < 420.dp && sideHeight >= 400.dp
+    return GameLayout(true, sideBoard, controlsWidth, gridPad)
 }
 
 /** [mistakes] and [seconds] are null when hidden in settings. */
@@ -261,41 +335,57 @@ private fun ActionButton(
 /**
  * [remaining] is how many of each number (index 1..9) are left to place, or null to show no
  * counts. [notesInk] is the active pencil's color in notes mode, null when placing numbers.
+ * [grid] lays the keys out 3x3 instead of in one row.
  */
 @Composable
-private fun NumberPad(remaining: List<Int>?, notesInk: Color?, onDigit: (Int) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (d in 1..9) {
-            val done = remaining != null && remaining[d] <= 0
-            Surface(
-                onClick = { onDigit(d) },
-                enabled = !done,
-                shape = RoundedCornerShape(12.dp),
-                color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh,
-                modifier = Modifier.weight(1f).aspectRatio(0.66f),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        d.toString(),
-                        fontSize = if (notesInk != null) 20.sp else 28.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = when {
-                            done -> cs.outlineVariant
-                            notesInk != null -> notesInk
-                            else -> cs.primary
-                        },
-                    )
-                    Text(
-                        if (remaining == null || done) "" else remaining[d].toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
+private fun NumberPad(remaining: List<Int>?, notesInk: Color?, grid: Boolean, onDigit: (Int) -> Unit) {
+    if (grid) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in 0 until 3) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (col in 1..3) {
+                        NumberKey(row * 3 + col, remaining, notesInk, onDigit, Modifier.weight(1f).aspectRatio(1.4f))
+                    }
                 }
             }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (d in 1..9) NumberKey(d, remaining, notesInk, onDigit, Modifier.weight(1f).aspectRatio(0.66f))
+        }
+    }
+}
+
+@Composable
+private fun NumberKey(d: Int, remaining: List<Int>?, notesInk: Color?, onDigit: (Int) -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val done = remaining != null && remaining[d] <= 0
+    Surface(
+        onClick = { onDigit(d) },
+        enabled = !done,
+        shape = RoundedCornerShape(12.dp),
+        color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh,
+        modifier = modifier.testTag("key_$d"),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                d.toString(),
+                fontSize = if (notesInk != null) 20.sp else 28.sp,
+                fontWeight = FontWeight.Medium,
+                color = when {
+                    done -> cs.outlineVariant
+                    notesInk != null -> notesInk
+                    else -> cs.primary
+                },
+            )
+            Text(
+                if (remaining == null || done) "" else remaining[d].toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
         }
     }
 }
