@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -40,18 +41,42 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dormail.sudoku.engine.Difficulty
+import com.dormail.sudoku.game.GameState
 import com.dormail.sudoku.game.GameViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameScreen(vm: GameViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var showNewGame by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         vm.onResume()
         onPauseOrDispose { vm.onPause() }
     }
+
+    GameContent(
+        state = state,
+        onCellClick = vm::select,
+        onDigit = vm::input,
+        onUndo = vm::undo,
+        onErase = vm::erase,
+        onNotes = vm::toggleNotesMode,
+        onNewGame = vm::newGame,
+    )
+}
+
+/** Stateless screen, so it can be previewed and screenshot-tested. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameContent(
+    state: GameState,
+    onCellClick: (Int) -> Unit,
+    onDigit: (Int) -> Unit,
+    onUndo: () -> Unit,
+    onErase: () -> Unit,
+    onNotes: () -> Unit,
+    onNewGame: (Difficulty) -> Unit,
+) {
+    var showNewGame by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -73,7 +98,7 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
                 .padding(horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 520.dp)) {
+            Column(Modifier.widthIn(max = 520.dp).weight(1f)) {
                 StatusRow(
                     difficulty = state.difficulty.label,
                     mistakes = state.mistakes,
@@ -82,21 +107,22 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
                 Box(contentAlignment = Alignment.Center) {
                     SudokuBoard(
                         state = state,
-                        onCellClick = vm::select,
+                        onCellClick = onCellClick,
                         modifier = Modifier.fillMaxWidth().alpha(if (state.isGenerating) 0.3f else 1f),
                     )
                     if (state.isGenerating) CircularProgressIndicator()
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
                 ActionRow(
                     notesMode = state.notesMode,
                     canUndo = state.canUndo,
-                    onUndo = vm::undo,
-                    onErase = vm::erase,
-                    onNotes = vm::toggleNotesMode,
+                    onUndo = onUndo,
+                    onErase = onErase,
+                    onNotes = onNotes,
                 )
                 Spacer(Modifier.height(16.dp))
-                NumberPad(counts = state.placedCounts(), notesMode = state.notesMode, onDigit = vm::input)
+                NumberPad(counts = state.placedCounts(), notesMode = state.notesMode, onDigit = onDigit)
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -104,7 +130,7 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
     if (showNewGame) {
         NewGameDialog(
             onDismiss = { showNewGame = false },
-            onPick = { showNewGame = false; vm.newGame(it) },
+            onPick = { showNewGame = false; onNewGame(it) },
         )
     }
 
@@ -192,7 +218,7 @@ private fun NumberPad(counts: IntArray, notesMode: Boolean, onDigit: (Int) -> Un
                 enabled = !done,
                 shape = RoundedCornerShape(12.dp),
                 color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh,
-                modifier = Modifier.weight(1f).aspectRatio(0.72f),
+                modifier = Modifier.weight(1f).aspectRatio(0.66f),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

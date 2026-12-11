@@ -51,7 +51,7 @@ fun SudokuBoard(
         val cellSize = maxWidth / 9
         val density = LocalDensity.current
         val valueSize = with(density) { (cellSize * 0.58f).toSp() }
-        val noteSize = with(density) { (cellSize * 0.24f).toSp() }
+        val noteSize = with(density) { (cellSize * 0.27f).toSp() }
 
         val sel = state.selected
         val selValue = sel?.let { state.cells[it].value } ?: 0
