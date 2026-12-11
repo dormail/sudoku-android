@@ -24,6 +24,12 @@ data class Settings(
     /** Show the button that switches between the two pencil colors. */
     val secondPencil: Boolean = true,
     val showTimer: Boolean = true,
+    /** Keep finished numbers' keys usable in notes mode, so their notes can still be changed. */
+    val notesForFinished: Boolean = true,
+    /** Long-pressing a number key locks it in; tapping cells then enters that number. */
+    val longPressLock: Boolean = true,
+    /** Vibrate on taps, locking a number, mistakes and solving. */
+    val haptics: Boolean = true,
 )
 
 /** Keeps [Settings] in SharedPreferences so they survive restarts. */
@@ -42,6 +48,9 @@ class SettingsStore(context: Context) {
             putBoolean(SHOW_REMAINING, settings.showRemaining)
             putBoolean(SECOND_PENCIL, settings.secondPencil)
             putBoolean(SHOW_TIMER, settings.showTimer)
+            putBoolean(NOTES_FOR_FINISHED, settings.notesForFinished)
+            putBoolean(LONG_PRESS_LOCK, settings.longPressLock)
+            putBoolean(HAPTICS, settings.haptics)
         }
     }
 
@@ -55,6 +64,9 @@ class SettingsStore(context: Context) {
             showRemaining = prefs.getBoolean(SHOW_REMAINING, d.showRemaining),
             secondPencil = prefs.getBoolean(SECOND_PENCIL, d.secondPencil),
             showTimer = prefs.getBoolean(SHOW_TIMER, d.showTimer),
+            notesForFinished = prefs.getBoolean(NOTES_FOR_FINISHED, d.notesForFinished),
+            longPressLock = prefs.getBoolean(LONG_PRESS_LOCK, d.longPressLock),
+            haptics = prefs.getBoolean(HAPTICS, d.haptics),
         )
     }
 
@@ -66,5 +78,8 @@ class SettingsStore(context: Context) {
         const val SHOW_REMAINING = "show_remaining"
         const val SECOND_PENCIL = "second_pencil"
         const val SHOW_TIMER = "show_timer"
+        const val NOTES_FOR_FINISHED = "notes_for_finished"
+        const val LONG_PRESS_LOCK = "long_press_lock"
+        const val HAPTICS = "haptics"
     }
 }

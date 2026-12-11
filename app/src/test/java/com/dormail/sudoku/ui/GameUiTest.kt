@@ -9,7 +9,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -212,5 +216,58 @@ class GameUiTest {
         }
         compose.onNodeWithText("Not solved yet").assertExists()
         screenshot("6-full-board-not-solved")
+    }
+
+    private fun cellNode(i: Int) =
+        compose.onNodeWithContentDescription("Row ${i / 9 + 1}, column ${i % 9 + 1}", substring = true)
+
+    @Test
+    fun longPressLocksNumberForSolvingAndNotes() {
+        launch()
+        val d = state.solution[emptyCells().first()]
+        compose.onNodeWithTag("key_$d").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(d, state.lockedDigit)
+
+        // Solve mode: tapping cells enters the locked number.
+        val targets = emptyCells().filter { state.solution[it] == d }.take(2)
+        targets.forEach { cellNode(it).performClick() }
+        targets.forEach { assertEquals(d, state.cells[it].value) }
+
+        // Notes mode: tapping cells toggles the locked number's note.
+        compose.onNodeWithContentDescription("Notes").performClick()
+        val noteCells = emptyCells().take(3)
+        noteCells.forEach { cellNode(it).performClick() }
+        noteCells.forEach { assertTrue(d in state.cells[it].notes) }
+        cellNode(noteCells.last()).performClick()
+        assertFalse(d in state.cells[noteCells.last()].notes)
+        screenshot("12-number-locked")
+
+        // Tapping another key moves the lock, tapping it again releases it.
+        val other = d % 9 + 1
+        compose.onNodeWithTag("key_$other").performClick()
+        assertEquals(other, state.lockedDigit)
+        compose.onNodeWithTag("key_$other").performClick()
+        assertEquals(null, state.lockedDigit)
+    }
+
+    @Test
+    fun finishedNumberKeyStillTakesNotes() {
+        launch()
+        val d = state.solution[emptyCells().first()]
+        emptyCells().filter { state.solution[it] == d }.forEach { vm.select(it); vm.input(d) }
+        compose.onNodeWithTag("key_$d").assertIsNotEnabled()
+
+        compose.onNodeWithContentDescription("Notes").performClick()
+        compose.onNodeWithTag("key_$d").assertIsEnabled()
+        val cell = emptyCells().first()
+        vm.select(cell)
+        compose.onNodeWithTag("key_$d").performClick()
+        assertTrue(d in state.cells[cell].notes)
+        compose.onNodeWithTag("key_$d").performClick()
+        assertFalse(d in state.cells[cell].notes)
+
+        vm.updateSettings(vm.settings.value.copy(notesForFinished = false))
+        compose.onNodeWithTag("key_$d").assertIsNotEnabled()
     }
 }

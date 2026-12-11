@@ -1,5 +1,12 @@
 package com.dormail.sudoku.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,7 +83,8 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
             settings = settings,
             onOpenSettings = { showSettings = true },
             onCellClick = vm::select,
-            onDigit = vm::input,
+            onDigit = vm::pressKey,
+            onLongPressDigit = vm::toggleLock,
             onUndo = vm::undo,
             onErase = vm::erase,
             onNotes = vm::toggleNotesMode,
@@ -100,8 +108,17 @@ fun GameContent(
     onNotes: () -> Unit,
     onNoteColor: () -> Unit,
     onNewGame: (Difficulty) -> Unit,
+    onLongPressDigit: (Int) -> Unit = {},
 ) {
     var showNewGame by rememberSaveable { mutableStateOf(false) }
+
+    val haptics = rememberHaptics(settings.haptics)
+    var lastMistakes by remember { mutableIntStateOf(state.mistakes) }
+    LaunchedEffect(state.mistakes) {
+        if (state.mistakes > lastMistakes && settings.checkMistakes) haptics.reject()
+        lastMistakes = state.mistakes
+    }
+    LaunchedEffect(state.isSolved) { if (state.isSolved) haptics.confirm() }
 
     Scaffold(
         topBar = {
@@ -134,7 +151,7 @@ fun GameContent(
                     SudokuBoard(
                         state = state,
                         settings = settings,
-                        onCellClick = onCellClick,
+                        onCellClick = { haptics.tap(); onCellClick(it) },
                         modifier = Modifier.testTag("board").alpha(if (state.isGenerating) 0.3f else 1f),
                     )
                     if (state.isGenerating) CircularProgressIndicator()
@@ -161,8 +178,15 @@ fun GameContent(
                     null
                 },
                 notesInk = if (state.notesMode) pencilInk(state.noteColor) else null,
+                lockedDigit = state.lockedDigit,
+                finishedUsable = state.notesMode && settings.notesForFinished,
                 grid = grid,
-                onDigit = onDigit,
+                onDigit = { haptics.tap(); onDigit(it) },
+                onLongPress = if (settings.longPressLock) {
+                    { d -> haptics.longPress(); onLongPressDigit(d) }
+                } else {
+                    null
+                },
             )
         }
 
@@ -338,44 +362,91 @@ private fun ActionButton(
 /**
  * [remaining] is how many of each number (index 1..9) are left to place, or null to show no
  * counts. [notesInk] is the active pencil's color in notes mode, null when placing numbers.
+ * [lockedDigit] is the number locked in by a long press. [finishedUsable] keeps finished numbers'
+ * keys tappable (for their notes). [onLongPress] is null when locking is switched off.
  * [grid] lays the keys out 3x3 instead of in one row.
  */
 @Composable
-private fun NumberPad(remaining: List<Int>?, notesInk: Color?, grid: Boolean, onDigit: (Int) -> Unit) {
+private fun NumberPad(
+    remaining: List<Int>?,
+    notesInk: Color?,
+    lockedDigit: Int?,
+    finishedUsable: Boolean,
+    grid: Boolean,
+    onDigit: (Int) -> Unit,
+    onLongPress: ((Int) -> Unit)?,
+) {
+    val key: @Composable (Int, Modifier) -> Unit = { d, modifier ->
+        NumberKey(
+            d = d,
+            remaining = remaining?.get(d),
+            notesInk = notesInk,
+            locked = d == lockedDigit,
+            finishedUsable = finishedUsable,
+            onTap = { onDigit(d) },
+            onLongPress = onLongPress?.let { { it(d) } },
+            modifier = modifier,
+        )
+    }
     if (grid) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in 0 until 3) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (col in 1..3) {
-                        NumberKey(row * 3 + col, remaining, notesInk, onDigit, Modifier.weight(1f).aspectRatio(1.4f))
-                    }
+                    for (col in 1..3) key(row * 3 + col, Modifier.weight(1f).aspectRatio(1.4f))
                 }
             }
         }
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (d in 1..9) NumberKey(d, remaining, notesInk, onDigit, Modifier.weight(1f).aspectRatio(0.66f))
+            for (d in 1..9) key(d, Modifier.weight(1f).aspectRatio(0.66f))
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NumberKey(d: Int, remaining: List<Int>?, notesInk: Color?, onDigit: (Int) -> Unit, modifier: Modifier) {
+private fun NumberKey(
+    d: Int,
+    remaining: Int?,
+    notesInk: Color?,
+    locked: Boolean,
+    finishedUsable: Boolean,
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    modifier: Modifier,
+) {
     val cs = MaterialTheme.colorScheme
-    val done = remaining != null && remaining[d] <= 0
+    val finished = remaining != null && remaining <= 0
+    // A finished key stays usable in notes mode (if allowed), and while locked so it can be released.
+    val enabled = !finished || finishedUsable || locked
+    val dimmed = finished && !locked && !finishedUsable
     val description = buildString {
         append(if (notesInk != null) "Note $d" else "$d")
         when {
-            done -> append(", all placed")
-            remaining != null -> append(", ${remaining[d]} left")
+            finished -> append(", all placed")
+            remaining != null -> append(", $remaining left")
         }
+        if (locked) append(", locked")
     }
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        onClick = { onDigit(d) },
-        enabled = !done,
-        shape = RoundedCornerShape(12.dp),
-        color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh,
-        modifier = modifier.testTag("key_$d").semantics { contentDescription = description },
+        shape = shape,
+        color = when {
+            locked -> cs.primary
+            dimmed -> cs.surfaceContainer
+            else -> cs.surfaceContainerHigh
+        },
+        modifier = modifier
+            .testTag("key_$d")
+            .clip(shape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = if (onLongPress == null) null else if (locked) "Release $d" else "Lock $d",
+                onLongClick = onLongPress,
+                onClick = onTap,
+            )
+            .semantics { contentDescription = description },
     ) {
         Column(
             Modifier.clearAndSetSemantics {},
@@ -387,15 +458,17 @@ private fun NumberKey(d: Int, remaining: List<Int>?, notesInk: Color?, onDigit: 
                 fontSize = if (notesInk != null) 20.sp else 28.sp,
                 fontWeight = FontWeight.Medium,
                 color = when {
-                    done -> cs.outlineVariant
+                    locked -> cs.onPrimary
+                    dimmed -> cs.outlineVariant
+                    finished -> cs.onSurfaceVariant
                     notesInk != null -> notesInk
                     else -> cs.primary
                 },
             )
             Text(
-                if (remaining == null || done) "" else remaining[d].toString(),
+                if (remaining == null || finished) "" else remaining.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = if (locked) cs.onPrimary else cs.onSurfaceVariant,
             )
         }
     }

@@ -31,6 +31,8 @@ data class GameState(
     val elapsedSeconds: Long = 0,
     val isGenerating: Boolean = true,
     val canUndo: Boolean = false,
+    /** Number locked in by a long press: tapping a cell then enters it (or toggles its note). */
+    val lockedDigit: Int? = null,
 ) {
     val isSolved: Boolean
         get() = !isGenerating && cells.indices.all { cells[it].value == solution[it] }
@@ -105,7 +107,7 @@ data class GameState(
         difficulty == other.difficulty && selected == other.selected &&
         notesMode == other.notesMode && noteColor == other.noteColor && mistakes == other.mistakes &&
         elapsedSeconds == other.elapsedSeconds && isGenerating == other.isGenerating &&
-        canUndo == other.canUndo
+        canUndo == other.canUndo && lockedDigit == other.lockedDigit
 
     override fun hashCode(): Int = cells.hashCode() * 31 + solution.contentHashCode()
 }

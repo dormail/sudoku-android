@@ -65,7 +65,9 @@ fun SudokuBoard(
         val noteSize = with(density) { (cellSize * 0.27f).toSp() }
 
         val sel = state.selected
-        val selValue = sel?.takeIf { settings.highlightSameNumbers }?.let { state.cells[it].value } ?: 0
+        // A locked-in number is highlighted everywhere, whichever cell is selected.
+        val selValue = if (!settings.highlightSameNumbers) 0
+        else state.lockedDigit ?: sel?.let { state.cells[it].value } ?: 0
 
         Column {
             for (r in 0 until 9) Row {

@@ -52,9 +52,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore.update(settings)
         // Hiding the pencil button would otherwise leave you stuck writing with the second pencil.
         if (!settings.secondPencil) _state.update { it.copy(noteColor = NoteColor.FIRST) }
+        if (!settings.longPressLock) _state.update { it.copy(lockedDigit = null) }
     }
 
-    fun select(i: Int) = _state.update { it.copy(selected = i) }
+    /** Selects a cell; with a number locked in, also enters it there. */
+    fun select(i: Int) {
+        _state.update { it.copy(selected = i) }
+        _state.value.lockedDigit?.let(::input)
+    }
+
+    /**
+     * A tap on a number key. With a number locked in, tapping it again releases it and tapping
+     * another number moves the lock there; otherwise the number goes into the selected cell.
+     */
+    fun pressKey(digit: Int) {
+        val locked = _state.value.lockedDigit
+        if (locked == null) input(digit)
+        else _state.update { it.copy(lockedDigit = if (digit == locked) null else digit) }
+    }
+
+    /** A long press on a number key: locks it in, or releases it if it already was. */
+    fun toggleLock(digit: Int) {
+        if (!settings.value.longPressLock) return
+        _state.update { it.copy(lockedDigit = if (it.lockedDigit == digit) null else digit) }
+    }
 
     fun toggleNotesMode() = _state.update { it.copy(notesMode = !it.notesMode) }
 

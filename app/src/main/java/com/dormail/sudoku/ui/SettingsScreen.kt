@@ -85,6 +85,25 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onBack: () 
             SettingRow("Timer", "Show the time spent on the puzzle.", settings.showTimer) {
                 onChange(settings.copy(showTimer = it))
             }
+
+            SectionTitle("Input")
+            SettingRow(
+                "Notes for finished numbers",
+                "Keep a number's key usable in notes mode after all nine are placed, " +
+                    "so you can still add or remove its notes.",
+                settings.notesForFinished,
+            ) { onChange(settings.copy(notesForFinished = it)) }
+            SettingRow(
+                "Long-press to lock a number",
+                "Long-press a number key to lock it in, then tap cells to enter it, " +
+                    "or to toggle its note in notes mode. Tap the key again to release it.",
+                settings.longPressLock,
+            ) { onChange(settings.copy(longPressLock = it)) }
+            SettingRow(
+                "Haptic feedback",
+                "Vibrate on taps, when locking a number, on mistakes and when solved.",
+                settings.haptics,
+            ) { onChange(settings.copy(haptics = it)) }
         }
     }
 }
