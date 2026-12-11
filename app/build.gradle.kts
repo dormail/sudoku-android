@@ -15,6 +15,18 @@ android {
         versionName = "0.1.0"
     }
 
+    // One shared debug key for every build (laptop, CI, cloud), so a newer APK installs
+    // over the old one and keeps settings, saved games and statistics. It's a throwaway
+    // debug key with the standard "android" password, not a secret.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
