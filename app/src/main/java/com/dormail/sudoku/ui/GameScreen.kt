@@ -67,21 +67,26 @@ import com.dormail.sudoku.game.Settings
 fun GameScreen(vm: GameViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val records by vm.records.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
 
     // The timer runs only while the game itself is on screen.
-    LifecycleResumeEffect(showSettings) {
-        if (!showSettings) vm.onResume()
+    LifecycleResumeEffect(showSettings, showStats) {
+        if (!showSettings && !showStats) vm.onResume()
         onPauseOrDispose { vm.onPause() }
     }
 
     if (showSettings) {
         SettingsScreen(settings = settings, onChange = vm::updateSettings, onBack = { showSettings = false })
+    } else if (showStats) {
+        StatsScreen(records = records, onBack = { showStats = false })
     } else {
         GameContent(
             state = state,
             settings = settings,
             onOpenSettings = { showSettings = true },
+            onOpenStats = { showStats = true },
             onCellClick = vm::select,
             onDigit = vm::pressKey,
             onLongPressDigit = vm::toggleLock,
@@ -109,6 +114,7 @@ fun GameContent(
     onNoteColor: () -> Unit,
     onNewGame: (Difficulty) -> Unit,
     onLongPressDigit: (Int) -> Unit = {},
+    onOpenStats: () -> Unit = {},
 ) {
     var showNewGame by rememberSaveable { mutableStateOf(false) }
 
@@ -128,6 +134,9 @@ fun GameContent(
                     TextButton(onClick = { showNewGame = true }) {
                         Icon(AppIcons.Add, contentDescription = null, Modifier.size(18.dp))
                         Text("  New game")
+                    }
+                    IconButton(onClick = onOpenStats) {
+                        Icon(AppIcons.BarChart, contentDescription = "Statistics")
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(AppIcons.Settings, contentDescription = "Settings")
@@ -502,7 +511,7 @@ private fun NewGameDialog(onDismiss: () -> Unit, onPick: (Difficulty) -> Unit) {
     )
 }
 
-private fun formatTime(seconds: Long): String {
+internal fun formatTime(seconds: Long): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
     val s = seconds % 60
