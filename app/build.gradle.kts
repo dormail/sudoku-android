@@ -29,6 +29,15 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Robolectric UI tests need the app's resources and manifest.
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    // Robolectric needs more than the 512 MB default, but keep it modest for small laptops.
+    maxHeapSize = "1g"
 }
 
 dependencies {
@@ -43,4 +52,8 @@ dependencies {
     implementation(libs.androidx.material3)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }
