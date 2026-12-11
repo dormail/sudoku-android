@@ -43,12 +43,16 @@ import com.dormail.sudoku.game.GameState
 import com.dormail.sudoku.game.NoteColor
 import com.dormail.sudoku.game.Settings
 
+/** Cells the teacher points at: a light [area], the [focus] of the pattern and the [targets] it changes. */
+data class BoardHint(val area: Set<Int> = emptySet(), val focus: Set<Int> = emptySet(), val targets: Set<Int> = emptySet())
+
 @Composable
 fun SudokuBoard(
     state: GameState,
     settings: Settings,
     onCellClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    hint: BoardHint? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
@@ -86,6 +90,13 @@ fun SudokuBoard(
                         isRelated = related,
                         isSameValue = selValue != 0 && state.cells[i].value == selValue && i != sel,
                         isWrong = isWrong,
+                        hintLevel = when {
+                            hint == null -> 0
+                            i in hint.targets -> 3
+                            i in hint.focus -> 2
+                            i in hint.area -> 1
+                            else -> 0
+                        },
                         highlightNote = selValue,
                         valueSize = valueSize,
                         noteSize = noteSize,
@@ -157,6 +168,7 @@ private fun BoardCell(
     isRelated: Boolean,
     isSameValue: Boolean,
     isWrong: Boolean,
+    hintLevel: Int,
     highlightNote: Int,
     valueSize: TextUnit,
     noteSize: TextUnit,
@@ -166,6 +178,9 @@ private fun BoardCell(
     val bg = when {
         isSelected -> cs.primary.copy(alpha = 0.30f)
         isWrong -> cs.error.copy(alpha = 0.12f)
+        hintLevel == 3 -> cs.tertiary.copy(alpha = 0.45f)
+        hintLevel == 2 -> cs.tertiary.copy(alpha = 0.28f)
+        hintLevel == 1 -> cs.tertiary.copy(alpha = 0.10f)
         isSameValue -> cs.primary.copy(alpha = 0.18f)
         isRelated -> cs.primary.copy(alpha = 0.07f)
         else -> Color.Transparent

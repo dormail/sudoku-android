@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dormail.sudoku.engine.Difficulty
 import com.dormail.sudoku.game.GameState
+import com.dormail.sudoku.game.HintStage
+import com.dormail.sudoku.game.HintUi
 import com.dormail.sudoku.game.GameViewModel
 import com.dormail.sudoku.game.NoteColor
 import com.dormail.sudoku.game.Settings
@@ -68,6 +70,7 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
+    val hint by vm.hint.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showStats by rememberSaveable { mutableStateOf(false) }
 
@@ -87,6 +90,11 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
             settings = settings,
             onOpenSettings = { showSettings = true },
             onOpenStats = { showStats = true },
+            hint = hint,
+            onHint = vm::requestHint,
+            onHintStage = vm::showHintStage,
+            onApplyHint = vm::applyHint,
+            onCloseHint = vm::closeHint,
             onCellClick = vm::select,
             onDigit = vm::pressKey,
             onLongPressDigit = vm::toggleLock,
@@ -115,6 +123,11 @@ fun GameContent(
     onNewGame: (Difficulty) -> Unit,
     onLongPressDigit: (Int) -> Unit = {},
     onOpenStats: () -> Unit = {},
+    hint: HintUi? = null,
+    onHint: () -> Unit = {},
+    onHintStage: (HintStage) -> Unit = {},
+    onApplyHint: () -> Unit = {},
+    onCloseHint: () -> Unit = {},
 ) {
     var showNewGame by rememberSaveable { mutableStateOf(false) }
 
@@ -162,6 +175,7 @@ fun GameContent(
                         settings = settings,
                         onCellClick = { haptics.tap(); onCellClick(it) },
                         modifier = Modifier.testTag("board").alpha(if (state.isGenerating) 0.3f else 1f),
+                        hint = boardHint(hint),
                     )
                     if (state.isGenerating) CircularProgressIndicator()
                 }
@@ -176,7 +190,11 @@ fun GameContent(
                 onErase = onErase,
                 onNotes = onNotes,
                 onNoteColor = onNoteColor,
+                onHint = { haptics.tap(); onHint() },
             )
+        }
+        val hintPanel: @Composable () -> Unit = {
+            hint?.let { HintPanel(it, onStage = onHintStage, onApply = onApplyHint, onClose = onCloseHint) }
         }
         val pad: @Composable (Boolean) -> Unit = { grid ->
             NumberPad(
@@ -218,9 +236,13 @@ fun GameContent(
                     Column(Modifier.width(layout.controlsWidth).fillMaxHeight()) {
                         status()
                         Spacer(Modifier.weight(1f))
-                        actions()
-                        Spacer(Modifier.height(16.dp))
-                        pad(layout.gridPad)
+                        if (hint != null) {
+                            hintPanel()
+                        } else {
+                            actions()
+                            Spacer(Modifier.height(16.dp))
+                            pad(layout.gridPad)
+                        }
                     }
                 }
             } else {
@@ -228,10 +250,15 @@ fun GameContent(
                     status()
                     // The board gets whatever height the controls leave, up to the full width.
                     board(Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp))
-                    actions()
-                    Spacer(Modifier.height(16.dp))
-                    pad(false)
-                    Spacer(Modifier.height(24.dp))
+                    if (hint != null) {
+                        hintPanel()
+                        Spacer(Modifier.height(12.dp))
+                    } else {
+                        actions()
+                        Spacer(Modifier.height(16.dp))
+                        pad(false)
+                        Spacer(Modifier.height(24.dp))
+                    }
                 }
             }
         }
@@ -322,19 +349,23 @@ private fun ActionRow(
     onErase: () -> Unit,
     onNotes: () -> Unit,
     onNoteColor: () -> Unit,
+    onHint: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        ActionButton(AppIcons.Undo, "Undo", enabled = canUndo, onClick = onUndo)
-        ActionButton(AppIcons.Erase, "Erase", onClick = onErase)
-        ActionButton(AppIcons.Pencil, if (notesMode) "Notes on" else "Notes", active = notesMode, onClick = onNotes)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val each = Modifier.weight(1f)
+        ActionButton(AppIcons.Undo, "Undo", each, enabled = canUndo, onClick = onUndo)
+        ActionButton(AppIcons.Erase, "Erase", each, onClick = onErase)
+        ActionButton(AppIcons.Pencil, if (notesMode) "Notes on" else "Notes", each, active = notesMode, onClick = onNotes)
         if (noteColor != null) {
             ActionButton(
                 AppIcons.Dot,
                 if (noteColor == NoteColor.FIRST) "Pencil 1" else "Pencil 2",
+                each,
                 iconTint = pencilInk(noteColor),
                 onClick = onNoteColor,
             )
         }
+        ActionButton(AppIcons.Lightbulb, "Hint", each, onClick = onHint)
     }
 }
 
@@ -342,20 +373,21 @@ private fun ActionRow(
 private fun ActionButton(
     icon: ImageVector,
     label: String,
+    modifier: Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
     iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
             enabled = enabled,
             shape = RoundedCornerShape(16.dp),
             color = if (active) cs.primary else cs.secondaryContainer,
             contentColor = if (active) cs.onPrimary else cs.onSecondaryContainer,
-            modifier = Modifier.size(width = 64.dp, height = 48.dp).alpha(if (enabled) 1f else 0.4f),
+            modifier = Modifier.widthIn(max = 72.dp).fillMaxWidth().height(48.dp).alpha(if (enabled) 1f else 0.4f),
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, tint = iconTint ?: LocalContentColor.current) }
         }
@@ -363,6 +395,7 @@ private fun ActionButton(
             label,
             style = MaterialTheme.typography.labelMedium,
             color = if (active) cs.primary else cs.onSurfaceVariant,
+            maxLines = 1,
             modifier = Modifier.padding(top = 4.dp),
         )
     }

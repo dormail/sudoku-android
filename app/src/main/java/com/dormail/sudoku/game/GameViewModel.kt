@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dormail.sudoku.engine.Difficulty
+import com.dormail.sudoku.engine.Hint
+import com.dormail.sudoku.engine.LogicSolver
 import com.dormail.sudoku.engine.SudokuGenerator
+import com.dormail.sudoku.engine.Teacher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +35,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(GameState())
     val state: StateFlow<GameState> = _state.asStateFlow()
 
+    private val _hint = MutableStateFlow<HintUi?>(null)
+    /** The open hint, if any. It's closed by any change to the board. */
+    val hint: StateFlow<HintUi?> = _hint.asStateFlow()
+
     private val undoStack = ArrayDeque<List<Cell>>()
     private var timerJob: Job? = null
     private var resumed = false
@@ -42,6 +49,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun newGame(difficulty: Difficulty) {
         finishRecord()
+        _hint.value = null
         _state.update { it.copy(isGenerating = true, difficulty = difficulty) }
         viewModelScope.launch {
             val puzzle = withContext(Dispatchers.Default) { generator.generate(difficulty) }
@@ -111,7 +119,63 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         commit(s, next.cells, s.mistakes)
     }
 
+    /** Asks the teacher about the current board. Counts as a hint used in the statistics. */
+    fun requestHint() {
+        val s = _state.value
+        if (s.isGenerating || s.isSolved) return
+        val values = IntArray(81) { s.cells[it].value }
+        val notes = s.cells.map { c -> c.notes.filterValues { it == NoteColor.FIRST }.keys }
+        val hint = Teacher.hint(values, notes, s.solution)
+        _hint.value = HintUi(hint, Teacher.text(hint))
+        saveRecord { it.copy(hints = it.hints + 1) }
+    }
+
+    fun showHintStage(stage: HintStage) = _hint.update { it?.let { h -> HintUi(h.hint, h.text, stage) } }
+
+    fun closeHint() { _hint.value = null }
+
+    /** Does what the hint says: clears wrong numbers, redoes wrong notes, or makes the move. */
+    fun applyHint() {
+        val h = _hint.value?.hint ?: return
+        val s = _state.value
+        val cells = s.cells.toMutableList()
+        val values = IntArray(81) { cells[it].value }
+        // Second-pencil marks are the player's own, kept as they are.
+        fun withFirstPencil(cell: Cell, digits: Iterable<Int>) =
+            cell.copy(notes = cell.notes.filterValues { it == NoteColor.SECOND } + digits.associateWith { NoteColor.FIRST })
+        when (h) {
+            is Hint.WrongNumbers -> h.cells.forEach { cells[it] = Cell() }
+            is Hint.WrongNotes -> {
+                val allowed = LogicSolver.candidates(values)
+                h.cells.forEach { i -> cells[i] = withFirstPencil(cells[i], (1..9).filter { allowed[i] and (1 shl it) != 0 }) }
+            }
+            is Hint.Move -> {
+                val step = h.step
+                if (step.isPlacement) {
+                    val i = step.placement
+                    cells[i] = Cell(value = step.digit)
+                    if (settings.value.autoRemoveNotes) GameState.peers(i).forEach { p ->
+                        if (step.digit in cells[p].notes) cells[p] = cells[p].copy(notes = cells[p].notes - step.digit)
+                    }
+                } else {
+                    for ((i, mask) in step.eliminations) {
+                        val keep = h.candidates[i] and mask.inv()
+                        cells[i] = withFirstPencil(cells[i], (1..9).filter { keep and (1 shl it) != 0 })
+                    }
+                }
+            }
+            Hint.Stuck -> return
+        }
+        commit(s, cells, s.mistakes)
+        if (_state.value.isSolved) {
+            timerJob?.cancel()
+            val now = _state.value
+            saveRecord { it.copy(result = GameResult.WON, endedAt = System.currentTimeMillis(), seconds = now.elapsedSeconds, mistakes = now.mistakes) }
+        }
+    }
+
     fun undo() {
+        _hint.value = null
         val prev = undoStack.removeLastOrNull() ?: return
         _state.update { it.copy(cells = prev, canUndo = undoStack.isNotEmpty()) }
     }
@@ -120,6 +184,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         undoStack.addLast(s.cells)
         if (undoStack.size > 200) undoStack.removeFirst()
         _state.value = s.copy(cells = cells, mistakes = mistakes, canUndo = true)
+        _hint.value = null
         if (record?.moved == false) saveRecord { it.copy(moved = true) }
     }
 

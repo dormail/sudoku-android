@@ -270,4 +270,37 @@ class GameUiTest {
         vm.updateSettings(vm.settings.value.copy(notesForFinished = false))
         compose.onNodeWithTag("key_$d").assertIsNotEnabled()
     }
+
+    @Test
+    fun teacherOpensStepByStepAndFillsIn() {
+        launch()
+        compose.onNodeWithContentDescription("Hint").performClick()
+        compose.onNodeWithTag("hint").assertExists()
+        compose.onNodeWithText("Where?").performClick()
+        compose.onNodeWithText("Explain").performClick()
+        compose.onNodeWithText("How it works").performClick()
+        screenshot("15-hint-explained")
+
+        val before = emptyCells().size
+        compose.onNodeWithText("Fill in").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("hint").assertDoesNotExist()
+        assertEquals(before - 1, emptyCells().size)
+        assertEquals(0, state.cells.indices.count { state.isWrong(it) })
+    }
+
+    @Test
+    fun teacherFlagsAWrongNumber() {
+        launch()
+        val cell = emptyCells().first()
+        vm.select(cell)
+        vm.input(wrongDigit(cell))
+        compose.onNodeWithContentDescription("Hint").performClick()
+        compose.onNodeWithText("Mistake on the board").assertExists()
+        compose.onNodeWithText("Where?").performClick()
+        screenshot("16-hint-mistake")
+        compose.onNodeWithText("Clear").performClick()
+        compose.waitForIdle()
+        assertEquals(0, state.cells[cell].value)
+    }
 }
