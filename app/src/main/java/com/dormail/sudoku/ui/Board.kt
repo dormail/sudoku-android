@@ -1,0 +1,164 @@
+package com.dormail.sudoku.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import com.dormail.sudoku.engine.SudokuSolver
+import com.dormail.sudoku.game.Cell
+import com.dormail.sudoku.game.GameState
+
+@Composable
+fun SudokuBoard(
+    state: GameState,
+    onCellClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(cs.surfaceContainerLowest)
+            .border(2.dp, cs.onSurface, shape),
+    ) {
+        val cellSize = maxWidth / 9
+        val density = LocalDensity.current
+        val valueSize = with(density) { (cellSize * 0.58f).toSp() }
+        val noteSize = with(density) { (cellSize * 0.24f).toSp() }
+
+        val sel = state.selected
+        val selValue = sel?.let { state.cells[it].value } ?: 0
+
+        Column {
+            for (r in 0 until 9) Row {
+                for (c in 0 until 9) {
+                    val i = r * 9 + c
+                    val related = sel != null && i != sel && (
+                        SudokuSolver.row(i) == SudokuSolver.row(sel) ||
+                            SudokuSolver.col(i) == SudokuSolver.col(sel) ||
+                            SudokuSolver.box(i) == SudokuSolver.box(sel))
+                    BoardCell(
+                        cell = state.cells[i],
+                        size = cellSize,
+                        isSelected = i == sel,
+                        isRelated = related,
+                        isSameValue = selValue != 0 && state.cells[i].value == selValue && i != sel,
+                        isWrong = state.isWrong(i),
+                        highlightNote = selValue,
+                        valueSize = valueSize,
+                        noteSize = noteSize,
+                        onClick = { onCellClick(i) },
+                    )
+                }
+            }
+        }
+
+        val thin = cs.outlineVariant
+        val thick = cs.onSurface
+        Canvas(Modifier.fillMaxSize()) {
+            val step = size.width / 9f
+            for (k in 1 until 9) {
+                val major = k % 3 == 0
+                val color = if (major) thick else thin
+                val w = if (major) 2.dp.toPx() else 1.dp.toPx()
+                val p = k * step
+                drawLine(color, Offset(p, 0f), Offset(p, size.height), w)
+                drawLine(color, Offset(0f, p), Offset(size.width, p), w)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardCell(
+    cell: Cell,
+    size: Dp,
+    isSelected: Boolean,
+    isRelated: Boolean,
+    isSameValue: Boolean,
+    isWrong: Boolean,
+    highlightNote: Int,
+    valueSize: TextUnit,
+    noteSize: TextUnit,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val bg = when {
+        isSelected -> cs.primary.copy(alpha = 0.30f)
+        isWrong -> cs.error.copy(alpha = 0.12f)
+        isSameValue -> cs.primary.copy(alpha = 0.18f)
+        isRelated -> cs.primary.copy(alpha = 0.07f)
+        else -> Color.Transparent
+    }
+    Box(
+        Modifier
+            .size(size)
+            .background(bg)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (cell.value != 0) {
+            Text(
+                text = cell.value.toString(),
+                fontSize = valueSize,
+                fontWeight = if (cell.given) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    isWrong -> cs.error
+                    cell.given -> cs.onSurface
+                    else -> cs.primary
+                },
+            )
+        } else if (cell.notes.isNotEmpty()) {
+            Column(Modifier.fillMaxSize()) {
+                for (nr in 0 until 3) Row(Modifier.weight(1f).fillMaxWidth()) {
+                    for (nc in 0 until 3) {
+                        val d = nr * 3 + nc + 1
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            if (d in cell.notes) {
+                                val hl = d == highlightNote
+                                Text(
+                                    text = d.toString(),
+                                    fontSize = noteSize,
+                                    lineHeight = noteSize,
+                                    fontWeight = if (hl) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (hl) cs.primary else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
