@@ -48,6 +48,12 @@ class GameViewModel : ViewModel() {
 
     fun toggleNotesMode() = _state.update { it.copy(notesMode = !it.notesMode) }
 
+    /** Switches to the other pencil and turns notes mode on, since that's what the pencil is for. */
+    fun toggleNoteColor() = _state.update {
+        val next = if (it.noteColor == NoteColor.FIRST) NoteColor.SECOND else NoteColor.FIRST
+        it.copy(noteColor = next, notesMode = true)
+    }
+
     fun input(digit: Int) {
         val s = _state.value
         val i = s.selected ?: return
@@ -59,11 +65,10 @@ class GameViewModel : ViewModel() {
         var mistakes = s.mistakes
         if (s.notesMode) {
             if (cell.value != 0) return
-            val notes = if (digit in cell.notes) cell.notes - digit else cell.notes + digit
-            cells[i] = cell.copy(notes = notes)
+            cells[i] = cell.toggleNote(digit, s.noteColor)
         } else {
             if (cell.value == digit) return
-            cells[i] = cell.copy(value = digit, notes = emptySet())
+            cells[i] = cell.copy(value = digit, notes = emptyMap())
             if (digit != s.solution[i]) {
                 mistakes++
             } else {

@@ -3,11 +3,22 @@ package com.dormail.sudoku.game
 import com.dormail.sudoku.engine.Difficulty
 import com.dormail.sudoku.engine.SudokuSolver
 
+/** The two pencils for notes, e.g. one for candidates and one to mark exclusions. */
+enum class NoteColor { FIRST, SECOND }
+
 data class Cell(
     val value: Int = 0,
     val given: Boolean = false,
-    val notes: Set<Int> = emptySet(),
-)
+    /** Pencil marks: digit -> the pencil it was written with. */
+    val notes: Map<Int, NoteColor> = emptyMap(),
+) {
+    /**
+     * A notes-mode tap: writes [digit] with [color]. Tapping it again with the same pencil
+     * erases it; with the other pencil it is recolored instead.
+     */
+    fun toggleNote(digit: Int, color: NoteColor): Cell =
+        copy(notes = if (notes[digit] == color) notes - digit else notes + (digit to color))
+}
 
 data class GameState(
     val cells: List<Cell> = List(81) { Cell() },
@@ -15,6 +26,7 @@ data class GameState(
     val difficulty: Difficulty = Difficulty.EASY,
     val selected: Int? = null,
     val notesMode: Boolean = false,
+    val noteColor: NoteColor = NoteColor.FIRST,
     val mistakes: Int = 0,
     val elapsedSeconds: Long = 0,
     val isGenerating: Boolean = true,
@@ -44,7 +56,7 @@ data class GameState(
     override fun equals(other: Any?): Boolean = other is GameState &&
         cells == other.cells && solution.contentEquals(other.solution) &&
         difficulty == other.difficulty && selected == other.selected &&
-        notesMode == other.notesMode && mistakes == other.mistakes &&
+        notesMode == other.notesMode && noteColor == other.noteColor && mistakes == other.mistakes &&
         elapsedSeconds == other.elapsedSeconds && isGenerating == other.isGenerating &&
         canUndo == other.canUndo
 

@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dormail.sudoku.engine.Difficulty
 import com.dormail.sudoku.game.GameState
 import com.dormail.sudoku.game.GameViewModel
+import com.dormail.sudoku.game.NoteColor
 
 @Composable
 fun GameScreen(vm: GameViewModel = viewModel()) {
@@ -60,6 +63,7 @@ fun GameScreen(vm: GameViewModel = viewModel()) {
         onUndo = vm::undo,
         onErase = vm::erase,
         onNotes = vm::toggleNotesMode,
+        onNoteColor = vm::toggleNoteColor,
         onNewGame = vm::newGame,
     )
 }
@@ -74,6 +78,7 @@ fun GameContent(
     onUndo: () -> Unit,
     onErase: () -> Unit,
     onNotes: () -> Unit,
+    onNoteColor: () -> Unit,
     onNewGame: (Difficulty) -> Unit,
 ) {
     var showNewGame by rememberSaveable { mutableStateOf(false) }
@@ -115,13 +120,19 @@ fun GameContent(
                 Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
                 ActionRow(
                     notesMode = state.notesMode,
+                    noteColor = state.noteColor,
                     canUndo = state.canUndo,
                     onUndo = onUndo,
                     onErase = onErase,
                     onNotes = onNotes,
+                    onNoteColor = onNoteColor,
                 )
                 Spacer(Modifier.height(16.dp))
-                NumberPad(counts = state.placedCounts(), notesMode = state.notesMode, onDigit = onDigit)
+                NumberPad(
+                    counts = state.placedCounts(),
+                    notesInk = if (state.notesMode) pencilInk(state.noteColor) else null,
+                    onDigit = onDigit,
+                )
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -166,15 +177,23 @@ private fun StatusRow(difficulty: String, mistakes: Int, seconds: Long) {
 @Composable
 private fun ActionRow(
     notesMode: Boolean,
+    noteColor: NoteColor,
     canUndo: Boolean,
     onUndo: () -> Unit,
     onErase: () -> Unit,
     onNotes: () -> Unit,
+    onNoteColor: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         ActionButton(AppIcons.Undo, "Undo", enabled = canUndo, onClick = onUndo)
         ActionButton(AppIcons.Erase, "Erase", onClick = onErase)
         ActionButton(AppIcons.Pencil, if (notesMode) "Notes on" else "Notes", active = notesMode, onClick = onNotes)
+        ActionButton(
+            AppIcons.Dot,
+            if (noteColor == NoteColor.FIRST) "Pencil 1" else "Pencil 2",
+            iconTint = pencilInk(noteColor),
+            onClick = onNoteColor,
+        )
     }
 }
 
@@ -184,6 +203,7 @@ private fun ActionButton(
     label: String,
     enabled: Boolean = true,
     active: Boolean = false,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -196,7 +216,7 @@ private fun ActionButton(
             contentColor = if (active) cs.onPrimary else cs.onSecondaryContainer,
             modifier = Modifier.size(width = 64.dp, height = 48.dp).alpha(if (enabled) 1f else 0.4f),
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label) }
+            Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, tint = iconTint ?: LocalContentColor.current) }
         }
         Text(
             label,
@@ -207,8 +227,9 @@ private fun ActionButton(
     }
 }
 
+/** [notesInk] is the active pencil's color in notes mode, null when placing numbers. */
 @Composable
-private fun NumberPad(counts: IntArray, notesMode: Boolean, onDigit: (Int) -> Unit) {
+private fun NumberPad(counts: IntArray, notesInk: Color?, onDigit: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (d in 1..9) {
@@ -226,11 +247,11 @@ private fun NumberPad(counts: IntArray, notesMode: Boolean, onDigit: (Int) -> Un
                 ) {
                     Text(
                         d.toString(),
-                        fontSize = if (notesMode) 20.sp else 28.sp,
+                        fontSize = if (notesInk != null) 20.sp else 28.sp,
                         fontWeight = FontWeight.Medium,
                         color = when {
                             done -> cs.outlineVariant
-                            notesMode -> cs.onSurfaceVariant
+                            notesInk != null -> notesInk
                             else -> cs.primary
                         },
                     )

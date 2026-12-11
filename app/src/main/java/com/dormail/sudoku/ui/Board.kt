@@ -18,12 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.dormail.sudoku.engine.SudokuSolver
 import com.dormail.sudoku.game.Cell
 import com.dormail.sudoku.game.GameState
+import com.dormail.sudoku.game.NoteColor
 
 @Composable
 fun SudokuBoard(
@@ -96,6 +99,20 @@ fun SudokuBoard(
     }
 }
 
+/**
+ * Ink for pencil marks. The second pencil is a fixed orange rather than a theme color, so it
+ * stays clearly distinct from the gray first pencil at note size with any wallpaper colors.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun pencilInk(color: NoteColor): Color {
+    val cs = MaterialTheme.colorScheme
+    return when (color) {
+        NoteColor.FIRST -> cs.onSurfaceVariant
+        NoteColor.SECOND -> if (cs.surface.luminance() < 0.5f) Color(0xFFFFB74D) else Color(0xFFE65100)
+    }
+}
+
 @Composable
 private fun BoardCell(
     cell: Cell,
@@ -145,14 +162,16 @@ private fun BoardCell(
                     for (nc in 0 until 3) {
                         val d = nr * 3 + nc + 1
                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            if (d in cell.notes) {
+                            val pencil = cell.notes[d]
+                            if (pencil != null) {
                                 val hl = d == highlightNote
                                 Text(
                                     text = d.toString(),
                                     fontSize = noteSize,
                                     lineHeight = noteSize,
                                     fontWeight = if (hl) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (hl) cs.primary else cs.onSurfaceVariant,
+                                    // A highlighted second-pencil note keeps its color so the mark isn't lost.
+                                    color = if (hl && pencil == NoteColor.FIRST) cs.primary else pencilInk(pencil),
                                 )
                             }
                         }
